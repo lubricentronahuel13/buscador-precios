@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buscador de Listas de Precios</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',sans-serif;background:#f7f7f5;color:#1a1a1a;min-height:100vh}
+
+header{background:#fff;border-bottom:1px solid #e5e5e5;padding:13px 24px;display:flex;align-items:center;gap:12px}
+.logo{font-size:16px;font-weight:600;letter-spacing:-.3px}.logo span{color:#e05a00}
+.hcount{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:#aaa}
+
+/* OVERLAY SPINNER */
+#overlay{display:none;position:fixed;inset:0;background:rgba(247,247,245,.92);z-index:200;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+#overlay.on{display:flex}
+.spinner{width:36px;height:36px;border:3px solid #e0e0e0;border-top-color:#e05a00;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ov-msg{font-size:13px;color:#666;text-align:center;max-width:280px}
+.ov-det{font-size:11px;color:#aaa;font-family:'JetBrains Mono',monospace;text-align:center;max-width:320px;word-break:break-all}
+
+/* HOME */
+#home-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:82vh;padding:32px}
+.home-card{background:#fff;border:1px solid #ebebeb;border-radius:12px;padding:36px;text-align:center;max-width:440px;width:100%}
+.home-icon{font-size:44px;margin-bottom:14px}
+.home-title{font-size:20px;font-weight:600;margin-bottom:8px}
+.home-sub{font-size:13px;color:#888;margin-bottom:22px;line-height:1.7}
+.home-btn{background:#e05a00;color:#fff;border:none;border-radius:8px;padding:12px 24px;font-size:14px;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;width:100%}
+.home-btn:hover{background:#c04a00}
+.home-note{font-size:11px;color:#bbb;margin-top:12px;line-height:1.6}
+
+/* SELECTOR DE PROVEEDOR */
+#select-screen{display:none;padding:24px;max-width:900px;margin:0 auto}
+.sel-title{font-size:16px;font-weight:600;margin-bottom:6px}
+.sel-sub{font-size:13px;color:#888;margin-bottom:18px}
+.sel-search{width:100%;border:1.5px solid #e0e0e0;border-radius:8px;padding:11px 16px;font-size:14px;font-family:'Inter',sans-serif;outline:none;margin-bottom:16px;background:#fff;color:#1a1a1a}
+.sel-search:focus{border-color:#e05a00}
+.sel-search::placeholder{color:#ccc}
+.prov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.prov-card{background:#fff;border:1px solid #e8e8e8;border-radius:8px;padding:14px 16px;cursor:pointer;transition:all .15s;text-align:left}
+.prov-card:hover{border-color:#e05a00;background:#fff8f3}
+.prov-card.loaded{border-color:#d4edda;background:#f8fff9}
+.prov-name{font-size:13px;font-weight:500;color:#1a1a1a;margin-bottom:3px}
+.prov-meta{font-size:11px;color:#aaa;font-family:'JetBrains Mono',monospace}
+.prov-count{font-size:11px;color:#2e7d32;font-family:'JetBrains Mono',monospace;margin-top:2px}
+
+/* APP */
+#app-screen{display:none;padding:20px 24px;max-width:1320px;margin:0 auto}
+.app-topbar{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.back-btn{background:#fff;border:1px solid #ddd;border-radius:6px;padding:8px 14px;font-size:12px;cursor:pointer;font-family:'Inter',sans-serif;color:#666;flex-shrink:0}
+.back-btn:hover{border-color:#e05a00;color:#e05a00}
+.app-prov-name{font-size:17px;font-weight:600}
+.app-prov-meta{font-size:12px;color:#999;font-family:'JetBrains Mono',monospace}
+.reload-btn{background:#fff;border:1px solid #ddd;border-radius:6px;padding:7px 12px;font-size:11px;cursor:pointer;font-family:'Inter',sans-serif;color:#888;flex-shrink:0}
+.reload-btn:hover{border-color:#e05a00;color:#e05a00}
+
+.note-bar{background:#fff8f3;border:1px solid #ffd4b0;border-radius:6px;padding:7px 13px;font-size:11px;color:#c04a00;margin-bottom:14px}
+.search-row{display:grid;grid-template-columns:1fr 1fr 2fr;gap:10px;margin-bottom:14px}
+.sbox label{display:block;font-size:10px;font-weight:600;color:#aaa;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px;font-family:'JetBrains Mono',monospace}
+.sbox input{width:100%;border:1.5px solid #e0e0e0;border-radius:6px;padding:9px 13px;font-size:14px;font-family:'Inter',sans-serif;background:#fff;outline:none;transition:border-color .15s;color:#1a1a1a}
+.sbox input:focus{border-color:#e05a00}
+.sbox input::placeholder{color:#ccc}
+
+.stats-row{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.stat{background:#fff;border:1px solid #ebebeb;border-radius:8px;padding:9px 14px}
+.sv{font-size:19px;font-weight:600;font-family:'JetBrains Mono',monospace}
+.sl{font-size:10px;color:#aaa;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+
+/* Sheet tabs */
+.sheet-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.stab{border:1px solid #e8e8e8;border-radius:16px;padding:3px 12px;font-size:11px;cursor:pointer;background:#fff;color:#888;transition:all .12s;font-family:'Inter',sans-serif}
+.stab:hover{border-color:#e05a00;color:#e05a00}
+.stab.active{background:#e05a00;border-color:#e05a00;color:#fff;font-weight:500}
+
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;border:1px solid #ebebeb;font-size:13px}
+thead th{background:#fafaf8;font-size:10px;font-weight:600;color:#aaa;letter-spacing:1.5px;text-transform:uppercase;padding:9px 13px;text-align:left;border-bottom:1px solid #ebebeb;font-family:'JetBrains Mono',monospace;white-space:nowrap}
+th.r,td.r{text-align:right}
+tbody tr{border-bottom:1px solid #f2f2f0;transition:background .07s}
+tbody tr:hover{background:#fff8f3}
+tbody tr:last-child{border-bottom:none}
+td{padding:9px 13px;vertical-align:middle}
+td.tcode{font-family:'JetBrains Mono',monospace;font-size:11px;color:#e05a00;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+td.tdesc{max-width:340px;line-height:1.4}
+td.tprice{font-family:'JetBrains Mono',monospace;font-weight:500;white-space:nowrap}
+td.tbase{font-family:'JetBrains Mono',monospace;font-size:11px;color:#bbb;white-space:nowrap}
+td.ttag{font-size:11px;color:#999}
+.sheet-badge{display:inline-block;padding:1px 7px;border-radius:8px;font-size:10px;background:#f0f0ee;color:#888;font-family:'JetBrains Mono',monospace}
+mark{background:#ffe0b2;color:#bf360c;border-radius:2px;padding:0 2px}
+#empty{display:none;text-align:center;padding:50px;color:#ccc;font-size:13px}
+.err-msg{background:#fff5f5;border:1px solid #ffc0c0;border-radius:6px;padding:9px 13px;font-size:12px;color:#c00;margin-bottom:12px}
+.info-msg{background:#f0f7ff;border:1px solid #b3d4f5;border-radius:6px;padding:9px 13px;font-size:12px;color:#1565c0;margin-bottom:12px}
+.date-old{color:#c00!important;font-weight:500}
+.dl-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid #ddd;border-radius:4px;padding:3px 9px;font-size:11px;color:#555;background:#fff;cursor:pointer;text-decoration:none;font-family:'Inter',sans-serif;transition:all .12s;white-space:nowrap}
+.dl-btn:hover{border-color:#e05a00;color:#e05a00}
+.dl-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.dl-bar-label{font-size:11px;color:#bbb;font-family:'JetBrains Mono',monospace}
+
+@media(max-width:700px){.search-row{grid-template-columns:1fr}.prov-grid{grid-template-columns:1fr 1fr}#app-screen,#select-screen{padding:14px}}
+.pag-card{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid #e0e8f0;border-radius:8px;padding:9px 14px;text-decoration:none;color:#1a1a1a;font-size:13px;transition:all .15s;white-space:nowrap}
+.pag-card:hover{border-color:#e05a00;background:#fff8f3;color:#e05a00}
+.pag-margin{background:#fff3e0;color:#e05a00;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:600;font-family:'JetBrains Mono',monospace}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Listas de <span>Precios</span></div>
+  <div class="hcount" id="hcount"></div>
+</header>
+
+<!-- OVERLAY SPINNER -->
+<div id="overlay">
+  <div class="spinner"></div>
+  <div class="ov-msg" id="ov-msg">Cargando...</div>
+  <div class="ov-det" id="ov-det"></div>
+</div>
+
+<!-- HOME: conectar a Drive -->
+<div id="home-screen">
+  <div class="home-card">
+    <div class="home-icon">📂</div>
+    <div class="home-title">Buscador de Listas de Precios</div>
+    <div class="home-sub">Seleccioná un proveedor y buscá en su lista de precios al instante.</div>
+    <button class="home-btn" onclick="initApp()">Conectar con Google Drive</button>
+    <div class="home-note">
+      La carpeta de Drive debe estar compartida como pública.<br>
+      Clic derecho → Compartir → Cualquier persona con el enlace → Lector
+    </div>
+  </div>
+</div>
+
+<!-- SELECTOR DE PROVEEDOR -->
+<div id="select-screen">
+
+  <div class="sel-title">Seleccioná un proveedor</div>
+  <div class="sel-sub">Hacé clic para cargar su lista de precios</div>
+  <input class="sel-search" id="sel-search" placeholder="Filtrar proveedores..." oninput="filterProvCards()">
+  <div class="prov-grid" id="prov-grid"></div>
+
+  <!-- PÁGINAS WEB DE PROVEEDORES (al pie) -->
+  <div id="paginas-section" style="display:none;margin-top:32px;padding-top:24px;border-top:1px solid #ebebeb">
+    <div style="font-size:11px;font-weight:600;color:#aaa;letter-spacing:2px;text-transform:uppercase;margin-bottom:12px">🌐 Páginas web de proveedores</div>
+    <div id="paginas-grid" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+  </div>
+</div>
+
+<!-- APP: búsqueda dentro del proveedor -->
+<div id="app-screen">
+  <div class="app-topbar">
+    <button class="back-btn" onclick="showSelectScreen()">← Proveedores</button>
+    <div>
+      <div class="app-prov-name" id="app-prov-name"></div>
+      <div class="app-prov-meta" id="app-prov-meta"></div>
+    </div>
+    <button class="reload-btn" onclick="reloadCurrentProv()">↺ Recargar</button>
+  </div>
+
+  <div id="dl-bar" class="dl-bar"></div>
+  <div class="note-bar">⚠ Precios de lista, sujetos a variación sin previo aviso.</div>
+
+  <div class="search-row">
+    <div class="sbox"><label>Código</label><input id="s-code" placeholder="ej: T123 = T-123, AB5..." oninput="render()"></div>
+    <div class="sbox"><label>Descripción / Aplicación</label><input id="s-desc" placeholder="ej: Bulon 8x30, filtro aceite, Hilux..." oninput="render()"></div>
+    <div class="sbox"><label>Hoja / Categoría</label><input id="s-sheet" placeholder="ej: LISTA DIV.REP, importados..." oninput="render()"></div>
+  </div>
+
+  <div class="sheet-tabs" id="sheet-tabs"></div>
+
+  <div class="stats-row">
+    <div class="stat"><div class="sv" id="st-total">—</div><div class="sl">Productos</div></div>
+    <div class="stat"><div class="sv" id="st-res">—</div><div class="sl">Resultados</div></div>
+    <div class="stat"><div class="sv" id="st-cond" style="font-size:13px;padding-top:4px">—</div><div class="sl">Condición precio</div></div>
+  </div>
+
+  <div id="msg-box"></div>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Código</th>
+          <th>Descripción / Aplicación</th>
+          <th>Hoja</th>
+          <th class="r">Precio Lista</th>
+          <th class="r">Precio Venta</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div id="empty">— SIN RESULTADOS —</div>
+</div>
+
+<script>
+const API_KEY = 'AIzaSyBs1CnEsH3Wb6iyBS3z_MOPaVg3TH6SvlI';
+const ROOT_ID = '13gJrIjOij0dsOfmijP0DfWqrpxLVBolT';
+const XLSX_MIME = [
+  'application/vnd.google-apps.spreadsheet',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel'
+];
+const PDF_MIME = 'application/pdf';
+
+let providerList   = [];   // [{id, name, provName, margin, files:[]}]
+let provCache      = {};   // provName → products[]
+let currentProv    = null;
+let currentProducts= [];
+let activeSheet    = 'Todas';
+let pdfjs          = null;
+
+// ── OVERLAY ───────────────────────────────────────────────────────────────
+function showOv(msg, det='') {
+  document.getElementById('ov-msg').textContent = msg;
+  document.getElementById('ov-det').textContent = det;
+  document.getElementById('overlay').classList.add('on');
+}
+function hideOv() { document.getElementById('overlay').classList.remove('on'); }
+
+// ── SCREENS ───────────────────────────────────────────────────────────────
+function showScreen(id) {
+  ['home-screen','select-screen','app-screen'].forEach(s =>
+    document.getElementById(s).style.display = s===id ? (s==='home-screen'?'flex':'block') : 'none'
+  );
+}
+function showSelectScreen() {
+  showScreen('select-screen');
+  document.getElementById('hcount').textContent = providerList.length + ' proveedores';
+  // Re-renderizar páginas si ya están cargadas
+  if (paginasList.length) renderPaginas();
+  document.getElementById('s-code').value = '';
+  document.getElementById('s-desc').value = '';
+  document.getElementById('s-sheet').value = '';
+}
+
+// ── NORMALIZACIÓN ─────────────────────────────────────────────────────────
+function norm(s) {
+  return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+}
+function normFlex(s) {
+  return norm(s).replace(/[\s\-\.\/\\]/g,'');
+}
+
+// ── DRIVE ─────────────────────────────────────────────────────────────────
+async function driveList(folderId) {
+  let items=[], pt=null;
+  do {
+    const u = new URL('https://www.googleapis.com/drive/v3/files');
+    u.searchParams.set('q', `'${folderId}' in parents and trashed=false`);
+    u.searchParams.set('fields','nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,shortcutDetails)');
+    u.searchParams.set('pageSize','200');
+    u.searchParams.set('key', API_KEY);
+    if (pt) u.searchParams.set('pageToken', pt);
+    const r = await fetch(u);
+    if (!r.ok) { const e=await r.json().catch(()=>({})); throw new Error((e.error&&e.error.message)||'Drive '+r.status); }
+    const d = await r.json();
+    items = items.concat(d.files||[]);
+    pt = d.nextPageToken;
+  } while (pt);
+  return items;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString('es-AR', {day:'2-digit',month:'2-digit',year:'numeric'});
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function dlFile(fileId, mimeType, retries=3) {
+  const isGS  = mimeType==='application/vnd.google-apps.spreadsheet';
+  const isXls = mimeType==='application/vnd.ms-excel';
+  let url;
+  if (isGS || isXls) {
+    url = `https://www.googleapis.com/drive/v3/files/${fileId}/export?mimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet&key=${API_KEY}`;
+  } else {
+    url = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${API_KEY}`;
+  }
+
+  for (let attempt=1; attempt<=retries; attempt++) {
+    try {
+      let r = await fetch(url);
+      // Si export falló, intentar descarga directa
+      if (!r.ok && (isGS || isXls)) {
+        url = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${API_KEY}`;
+        r = await fetch(url);
+      }
+      if (r.status === 429 || r.status === 503) {
+        // Rate limit: esperar y reintentar
+        await sleep(attempt * 1500);
+        continue;
+      }
+      if (!r.ok) throw new Error('HTTP '+r.status+' (¿archivo compartido?)');
+      return r.arrayBuffer();
+    } catch(e) {
+      if (attempt === retries) throw e;
+      await sleep(attempt * 1000);
+    }
+  }
+}
+
+// ── MARGEN & NOMBRE ───────────────────────────────────────────────────────
+function parseMargin(name) {
+  const u = name.toUpperCase();
+  if (u.match(/PUBLICO\s*[C+]\s*IVA/)||u.match(/\+-\s*PUBLICO\s*C\s*IVA/)) return {label:'Público c/IVA',fn:p=>p};
+  if (u.match(/\(\s*LISTA\s*\+\s*IVA\s*\)/)||(u.includes('+IVA')&&!u.includes('+-'))) return {label:'+IVA 21%',fn:p=>Math.round(p*1.21)};
+  const m=u.match(/\+\s*(\d+)\s*%/); if(m){const x=parseInt(m[1]);return{label:`+${x}%`,fn:p=>Math.round(p*(1+x/100))};}
+  if (u.includes('SUGERIDO')) return {label:'Precio sugerido',fn:p=>p};
+  if (u.includes('PUBLICO')||u.includes('+-')) return {label:'Precio público',fn:p=>p};
+  return {label:'Lista',fn:p=>p};
+}
+
+// Extraer nombre de columna específica del nombre de carpeta
+// Ej: "WALKER +30% LISTA" → null (usar detección automática)
+// Ej: "WALKER +30% PRECIO UNITARIO IVA INCLUIDO" → "precio unitario iva incluido"
+function parsePreferredCol(folderName) {
+  const u = folderName.toUpperCase();
+  // Buscar después de los marcadores de margen
+  const markers = [/\+\s*\d+\s*%/g, /\+IVA/g, /PUBLICO/g, /LISTA\s*\d?/g, /SUGERIDO/g];
+  let clean = folderName;
+  markers.forEach(rx => { clean = clean.replace(rx, ''); });
+  clean = clean.replace(/\(.*?\)/g,'').replace(/[+-]+/g,' ').replace(/\s{2,}/g,' ').trim();
+  // Si después de limpiar queda un texto significativo, es el nombre de columna
+  const provPart = parseProvName(folderName);
+  let colHint = clean.replace(provPart,'').trim();
+  if (colHint.length > 3) return colHint.toLowerCase();
+  return null;
+}
+// Extrae hint de columna del nombre de carpeta.
+// Ej: "WALKER LISTA1 +30%" → columnHint="lista1"
+// Ej: "DISMAR BULONES LISTA1+80% ELECTRODOS LISTA2+60%" → múltiples
+function parseColumnHint(name) {
+  const u = norm(name);
+  // Buscar "LISTA" seguido de número o texto: lista1, lista2, lista publico, etc.
+  const m = u.match(/lista\s*(\d+|publico|publica)?/i);
+  if (m) return ('lista'+(m[1]||'')).trim();
+  // Buscar "precio unitario iva incluido" u otras pistas
+  if (u.includes('precio unitario')) return 'precio unitario';
+  if (u.includes('c/iva')||u.includes('con iva')) return 'con iva';
+  if (u.includes('s/iva')||u.includes('sin iva')) return 'sin iva';
+  return null;
+}
+function parseProvName(name) {
+  return name.replace(/\(.*?\)/g,'').replace(/\+\s*\d+\s*%/gi,'').replace(/\+\s*IVA/gi,'')
+    .replace(/PUBLICO\s*[C+]?\s*IVA/gi,'').replace(/PUBLICO/gi,'').replace(/LISTA\s*\d?/gi,'')
+    .replace(/SUGERIDO.*/gi,'').replace(/[+-]+/g,' ').replace(/\s{2,}/g,' ').trim();
+}
+
+// ── PRECIO ────────────────────────────────────────────────────────────────
+function cleanPriceStr(s) {
+  if (!s) return 0;
+  s = String(s).replace(/\s/g,'').replace(/\$/g,'').replace(/%/g,'');
+  if (!s||s==='-'||s==='—'||s==='#N/D'||s==='#VALUE!') return 0;
+  // Argentino: 3.000 o 1.234.567,89
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) return parseFloat(s.replace(/\./g,'').replace(',','.')) || 0;
+  // Anglosajón: 1,234,567.89
+  if (/^\d{1,3}(,\d{3})+(\.(\d{1,2}))?$/.test(s)) return parseFloat(s.replace(/,/g,'')) || 0;
+  // Coma decimal: 106,5
+  if (/^\d+(,\d{1,2})$/.test(s)) return parseFloat(s.replace(',','.')) || 0;
+  // Punto decimal: 106.5
+  if (/^\d+\.\d{1,2}$/.test(s)) return parseFloat(s) || 0;
+  // Entero plano: 3000
+  if (/^\d+$/.test(s)) return parseInt(s) || 0;
+  return parseFloat(s) || 0;
+}
+function cleanPrice(rawVal, fmtVal) {
+  // rawVal: número real de la celda (ej: 109)
+  // fmtVal: texto formateado como aparece en pantalla (ej: "109.000" o "$ 109.000")
+  const fromRaw = (typeof rawVal==='number'&&isFinite(rawVal)&&rawVal>0) ? rawVal : 0;
+  const fromFmt = cleanPriceStr(String(fmtVal||''));
+
+  if (fromRaw>0 && fromFmt>0) {
+    const ratio = fromFmt/fromRaw;
+    // fromFmt es 100x-100000x mayor: raw está sin miles, fmt tiene el valor real
+    // Ej: raw=109, fmt=109000 (ratio≈1000) → usar fmt
+    if (ratio>=9 && ratio<=100000) return fromFmt;
+    // Similares (±20%): usar raw (más preciso)
+    if (ratio>=0.8 && ratio<=1.2) return fromRaw;
+    // fmt mucho menor que raw: probablemente raw tiene el valor correcto
+    if (ratio<0.01) return fromRaw;
+    // Cualquier otro caso: el mayor valor razonable
+    return fromFmt>50 ? fromFmt : fromRaw;
+  }
+  // Solo uno disponible
+  if (fromFmt>0) return fromFmt;
+  if (fromRaw>0) return fromRaw;
+  return 0;
+}
+
+// ── DETECCIÓN COLUMNAS ────────────────────────────────────────────────────
+function findCol(hdrs, ...pats) {
+  for (const p of pats) {
+    const i = hdrs.findIndex(h=>norm(h).includes(norm(p)));
+    if (i>=0) return i;
+  }
+  return -1;
+}
+function looksLikeCode(v) {
+  const s=String(v||'').trim();
+  return s.length>=1&&s.length<=30&&/[A-Za-z0-9]/.test(s);
+}
+
+// ── PARSEO EXCEL ──────────────────────────────────────────────────────────
+function parseExcel(buf, provName, margin, fileName, preferredColHint='') {
+  const products = [];
+  let wbRaw, wbFmt;
+  try {
+    wbRaw = XLSX.read(new Uint8Array(buf), {type:'array',raw:true, cellText:false,cellDates:false});
+    wbFmt = XLSX.read(new Uint8Array(buf), {type:'array',raw:false,cellText:true, cellDates:false});
+  }
+  catch(e) { throw new Error('No se pudo leer: '+e.message); }
+
+  for (const shName of wbRaw.SheetNames) {
+    const ws    = wbRaw.Sheets[shName];
+    const wsFmt = wbFmt.Sheets[shName] || ws;
+      if (!ws||!ws['!ref']) continue;
+
+      const rawRows = XLSX.utils.sheet_to_json(ws, {header:1,defval:'',raw:true});
+    let fmtRows;
+    try { fmtRows = XLSX.utils.sheet_to_json(wsFmt, {header:1,defval:'',raw:false}); }
+    catch(e) { fmtRows = rawRows; }
+
+    if (rawRows.length < 2) continue;
+
+    const maxCols = Math.max(...rawRows.slice(0,Math.min(30,rawRows.length)).map(r=>r.length), 1);
+
+    // Detectar fila de encabezado por keywords
+    const headerKW = ['codigo','código','descripcion','descripción','precio','nombre','producto',
+      'sku','referencia','detalle','importe','valor','articulo','artículo'];
+    let hi = -1;
+    for (let i=0; i<Math.min(25,rawRows.length); i++) {
+      const rowText = rawRows[i].map(c=>norm(String(c||''))).join(' ');
+      if (headerKW.filter(k=>rowText.includes(k)).length >= 2) { hi=i; break; }
+    }
+    const usePositional = (hi < 0);
+    const hdrs = usePositional ? [] : rawRows[hi].map(h=>String(h||''));
+
+    let codeCol=-1, descCol=-1, priceCol=-1, catCol=-1;
+
+    if (!usePositional) {
+      codeCol   = findCol(hdrs,'codigo','código','sku','referencia','ref ','cod ','cod.','item','part','articulo','artículo','nro','n°','numero','número','clave');
+      descCol   = findCol(hdrs,'descripcion','descripción','detalle','nombre','producto','denominacion','denominación','modelo','aplicaciones','concepto','descripcion comercial');
+      priceCol  = findCol(hdrs,'precio final','precio lista','precio publico','precio sugerido','costo con iva','precio s/iva','precio c/iva','p. lista','p.lista','precio unitario','precio unit','precio','price','importe','publico','final','valor','s/iva','c/iva','lista','unit. price','precio de venta','venta');
+      // Si hay una columna preferida por nombre de carpeta, usarla
+      if (preferredColHint) {
+        const hintCol = findCol(hdrs, preferredColHint);
+        if (hintCol >= 0) priceCol = hintCol;
+      }
+      catCol    = findCol(hdrs,'rubro','categoria','categoría','familia','grupo','linea','línea','seccion','sección','tipo','marca');
+    }
+
+    // Fallback posicional (sin indexOf — usa índices directos)
+    if (usePositional || priceCol < 0) {
+      const startRow = usePositional ? 0 : hi+1;
+      const sampleRows = [];
+      for (let ri=startRow; ri<Math.min(startRow+30,rawRows.length); ri++) {
+        if (rawRows[ri].some(c=>String(c||'').trim().length>0)) sampleRows.push(rawRows[ri]);
+      }
+      if (!sampleRows.length) continue;
+
+      let bestPS=0;
+      for (let ci=0; ci<maxCols; ci++) {
+        const vals = sampleRows.map(r => {
+          const v = r[ci];
+          return typeof v==='number' ? v : cleanPriceStr(String(v||''));
+        });
+        const positives = vals.filter(v=>v>0);
+        const reasonable = vals.filter(v=>v>=1); // incluir precios pequeños
+        // Preferir columnas con muchos valores numéricos > 0
+        const sc = positives.length/sampleRows.length;
+        // Descartar columnas donde todos los valores son enteros pequeños (probablemente cantidades, no precios)
+        const avgVal = positives.length ? positives.reduce((a,b)=>a+b,0)/positives.length : 0;
+        const scoreAdj = sc * (avgVal > 10 ? 1 : 0.3);
+        if (scoreAdj>bestPS) { bestPS=scoreAdj; priceCol=ci; }
+      }
+
+      let bestDL=0;
+      for (let ci=0; ci<maxCols; ci++) {
+        if (ci===priceCol) continue;
+        const texts = sampleRows.map(r=>String(r[ci]||'').trim()).filter(v=>v.length>2&&!/^\$?[\d.,]+$/.test(v));
+        if (!texts.length) continue;
+        const avg = texts.reduce((a,v)=>a+v.length,0)/texts.length;
+        if (avg>bestDL) { bestDL=avg; descCol=ci; }
+      }
+
+      for (let ci=0; ci<Math.min(maxCols,5); ci++) {
+        if (ci===descCol||ci===priceCol) continue;
+        const texts = sampleRows.map(r=>String(r[ci]||'').trim()).filter(v=>v.length>0);
+        if (!texts.length) continue;
+        const avg = texts.reduce((a,v)=>a+v.length,0)/texts.length;
+        if (avg>0&&avg<20&&texts.filter(v=>looksLikeCode(v)).length/texts.length>0.5) { codeCol=ci; break; }
+      }
+    }
+
+    if (priceCol<0) continue;
+
+    // Si desc parece códigos, buscar col más descriptiva
+    if (descCol>=0) {
+      const sr = hi>=0?hi+1:0;
+      const sample = rawRows.slice(sr,Math.min(sr+20,rawRows.length)).map(r=>String(r[descCol]||'').trim()).filter(v=>v);
+      if (sample.length>0) {
+        const avgL = sample.reduce((a,v)=>a+v.length,0)/sample.length;
+        const spR  = sample.filter(v=>v.includes(' ')).length/sample.length;
+        if (avgL<10&&spR<0.25) {
+          if (codeCol<0) codeCol=descCol;
+          let bL=0, bC=-1;
+          const fs = rawRows.slice(hi>=0?hi+1:0,Math.min((hi>=0?hi+1:0)+20,rawRows.length));
+          for (let ci=0; ci<maxCols; ci++) {
+            if (ci===descCol||ci===priceCol||ci===codeCol) continue;
+            const texts=fs.map(r=>String(r[ci]||'').trim()).filter(v=>v.length>3&&!/^\$?[\d.,]+$/.test(v));
+            if (!texts.length) continue;
+            const avg=texts.reduce((a,v)=>a+v.length,0)/texts.length;
+            if (avg>bL) { bL=avg; bC=ci; }
+          }
+          if (bC>=0&&bL>avgL) descCol=bC;
+        }
+      }
+    }
+
+    const startRow = hi>=0 ? hi+1 : 0;
+    for (let r=startRow; r<rawRows.length; r++) {
+      const row    = rawRows[r];
+      const fmtRow = fmtRows[r]||row;
+      const code   = String(row[codeCol]||'').trim();
+      const descRaw = String(row[descCol]||'').trim() || String(fmtRow[descCol]||'').trim();
+      if (!code&&!descRaw) continue;
+      if (!code&&descRaw.length<2) continue;
+      const price = cleanPrice(row[priceCol], fmtRow[priceCol]);
+      if (price<=0&&!code&&descRaw.length<4) continue;
+      const cat   = catCol>=0?String(row[catCol]||'').trim():'';
+      const linea = (shName!=='Sheet1'&&shName!=='Hoja1'&&shName!=='Hoja 1'&&shName!=='Sheet'&&shName!=='Hoja') ? shName : (cat||shName);
+
+      // allText: todas las celdas de la fila para búsqueda amplia
+      const allCells = [...row,...fmtRow].map(c=>String(c||'').trim()).filter(v=>v.length>0);
+      const allText  = [...new Set(allCells)].join(' ');
+
+      // Si desc == code (mismo valor en ambas columnas), buscar descripción real en otras celdas
+      let fullDesc = descRaw;
+      if (!fullDesc || fullDesc === code) {
+        // Buscar la celda no-numérica más larga de la fila que no sea el código
+        let bestLen = 0;
+        for (let ci=0; ci<row.length; ci++) {
+          if (ci===codeCol||ci===priceCol||ci===catCol) continue;
+          const v = String(row[ci]||fmtRow[ci]||'').trim();
+          if (v && v!==code && !/^\$?[\d.,]+$/.test(v) && v.length>bestLen) {
+            bestLen=v.length; fullDesc=v;
+          }
+        }
+      }
+
+      // Si la desc parece cortada, concatenar celdas adyacentes con texto
+      if (fullDesc && fullDesc.length < 20 && descCol >= 0) {
+        const adjacent = [];
+        for (let ci=descCol+1; ci<Math.min(descCol+5, row.length); ci++) {
+          if (ci===priceCol||ci===codeCol||ci===catCol) continue;
+          const v = String(row[ci]||fmtRow[ci]||'').trim();
+          if (v && v!==code && !/^\$?[\d.,]+$/.test(v) && v.length>1) adjacent.push(v);
+        }
+        if (adjacent.length) fullDesc = fullDesc + ' ' + adjacent.join(' ');
+      }
+
+      products.push({ code:code||'—', desc:fullDesc||descRaw||code||'—', allText, linea, lista:price, venta:price>0?margin.fn(price):0, cond:margin.label, file:fileName });
+    }
+  }
+  return products;
+}
+
+
+// ── IMÁGENES Y PDFs NO LEGIBLES ──────────────────────────────────────────
+// La API de Claude no puede llamarse desde el navegador por restricciones CORS.
+// Para convertir PDFs/imágenes a Excel automáticamente, usá el script Python
+// "convertir_listas.py" que se incluye por separado.
+async function parseImageOCR(buf, mimeType, provName, margin, fileName) {
+  // No es posible hacer OCR directamente desde el navegador sin un servidor.
+  // El archivo aparecerá como link de descarga para abrirlo manualmente.
+  return [];
+}
+
+// ── PDF.JS ────────────────────────────────────────────────────────────────
+async function loadPdfJs() {
+  if (pdfjs) return pdfjs;
+  return new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js';
+    s.onload=()=>{
+      window['pdfjs-dist/build/pdf'].GlobalWorkerOptions.workerSrc=
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+      pdfjs=window['pdfjs-dist/build/pdf'];
+      resolve(pdfjs);
+    };
+    s.onerror=reject;
+    document.head.appendChild(s);
+  });
+}
+
+async function parsePdf(buf, provName, margin, fileName) {
+  const lib = await loadPdfJs();
+  const pdf = await lib.getDocument({data:new Uint8Array(buf)}).promise;
+  const products = [];
+  for (let pg=1; pg<=pdf.numPages; pg++) {
+    const page    = await pdf.getPage(pg);
+    const content = await page.getTextContent();
+    const sorted  = content.items.slice().sort((a,b)=>{
+      const ay=Math.round(a.transform[5]), by=Math.round(b.transform[5]);
+      if (ay!==by) return by-ay;
+      return a.transform[4]-b.transform[4];
+    });
+    const lines=[]; let curLine=[], lastY=null;
+    for (const item of sorted) {
+      const y=Math.round(item.transform[5]);
+      if (lastY===null) lastY=y;
+      if (Math.abs(y-lastY)>4) { if(curLine.length) lines.push(curLine); curLine=[]; lastY=y; }
+      curLine.push(item.str.trim());
+    }
+    if (curLine.length) lines.push(curLine);
+
+    for (const line of lines) {
+      const fullText=line.join(' ').trim();
+      if (!fullText) continue;
+      // Buscar precio: primero al FINAL de la línea (más común en tablas), luego en cualquier posición
+      const pricePattern = /\$?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{4,}(?:[.,]\d{1,2})?)/g;
+      const priceMatches=[...fullText.matchAll(pricePattern)];
+      let price=0, priceIdx=-1;
+      // Intentar desde el final (precio al final de fila)
+      for (let mi=priceMatches.length-1; mi>=0; mi--) {
+        const c=cleanPriceStr(priceMatches[mi][0]);
+        // Precio al final si está en el último 30% del texto
+        if (c>50 && priceMatches[mi].index > fullText.length*0.5) {
+          price=c; priceIdx=priceMatches[mi].index; break;
+        }
+      }
+      // Si no encontró al final, buscar desde el inicio
+      if (price<=0) {
+        for (const m of priceMatches) {
+          const c=cleanPriceStr(m[0]);
+          if (c>50) { price=c; priceIdx=m.index; break; }
+        }
+      }
+      if (price<=0) continue;
+      const beforePrice=(priceIdx>=0?fullText.slice(0,priceIdx):fullText).trim();
+      if (beforePrice.length<2) continue;
+      let code='—', desc=beforePrice;
+      const parts=beforePrice.split(/\s{2,}/);
+      if (parts.length>=2) {
+        const first=parts[0].trim();
+        if (first.length<=20&&/^[A-Za-z0-9][A-Za-z0-9\-\.\/]*$/.test(first)) { code=first; desc=parts.slice(1).join(' ').trim()||beforePrice; }
+      } else {
+        const si=beforePrice.search(/\s/);
+        if (si>0&&si<=15) { const f=beforePrice.slice(0,si); if(/^[A-Za-z0-9][A-Za-z0-9\-\.\/]*$/.test(f)){code=f;desc=beforePrice.slice(si).trim()||beforePrice;} }
+      }
+      products.push({ code, desc, allText:fullText, linea:`PDF p.${pg}`, lista:price, venta:price>0?margin.fn(price):0, cond:margin.label, file:fileName });
+    }
+  }
+  return products;
+}
+
+
+// ── PÁGINAS WEB DE PROVEEDORES ────────────────────────────────────────────
+let paginasList = [];
+
+async function loadPaginas() {
+  try {
+    const rootItems = await driveList(ROOT_ID);
+    const paginasFolder = rootItems.find(f =>
+      f.mimeType==='application/vnd.google-apps.folder' &&
+      f.name.replace(/\s/g,'').toUpperCase().startsWith('_PAGINAS')
+    );
+    if (!paginasFolder) { console.warn('Carpeta _PAGINAS no encontrada'); return; }
+
+    const items = await driveList(paginasFolder.id);
+
+    for (const item of items) {
+      let url  = null;
+      const margin = parseMargin(item.name);
+      const name   = parseProvName(item.name) || item.name.replace(/\.[^.]+$/,'').trim();
+
+      // ── Caso 1: archivo .url (acceso directo de Windows) ─────────────
+      // Contiene texto como: [InternetShortcut]\nURL=https://...
+      const isUrlFile = item.name.toLowerCase().endsWith('.url') ||
+                        item.mimeType === 'application/octet-stream' ||
+                        item.mimeType === 'text/plain';
+
+      if (isUrlFile) {
+        try {
+          const buf = await dlFile(item.id, item.mimeType);
+          const text = new TextDecoder('utf-8').decode(new Uint8Array(buf));
+          // Buscar URL= en el contenido
+          const match = text.match(/URL\s*=\s*([^\r\n]+)/i);
+          if (match) url = match[1].trim();
+        } catch(e) { console.warn('Error leyendo .url:', item.name, e); }
+      }
+
+      // ── Caso 2: shortcut de Google Drive ─────────────────────────────
+      else if (item.mimeType === 'application/vnd.google-apps.shortcut') {
+        try {
+          const meta = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${item.id}?fields=webViewLink,shortcutDetails&key=${API_KEY}`
+          );
+          if (meta.ok) {
+            const md = await meta.json();
+            url = md.webViewLink || null;
+          }
+        } catch(e) {}
+      }
+
+      // ── Caso 3: cualquier otro archivo con webViewLink ────────────────
+      if (!url && item.webViewLink) url = item.webViewLink;
+
+      if (!url) continue;
+
+      paginasList.push({ name, margin: margin.label, url, raw: item.name });
+    }
+
+    renderPaginas();
+  } catch(e) {
+    console.warn('_PAGINAS no accesible:', e.message);
+  }
+}
+
+function renderPaginas(filter='') {
+  if (!paginasList.length) return;
+  const grid = document.getElementById('paginas-grid');
+  if (!grid) return;
+
+  const f = norm(filter);
+  const filtered = f
+    ? paginasList.filter(p => norm(p.name).includes(f) || norm(p.margin).includes(f))
+    : paginasList;
+
+  grid.innerHTML = filtered.map(p => `
+    <a href="${p.url}" target="_blank" class="pag-card" title="${esc(p.raw)}">
+      <span>🌐 ${esc(p.name)}</span>
+      <span class="pag-margin">${esc(p.margin)}</span>
+    </a>
+  `).join('');
+
+  document.getElementById('paginas-section').style.display = paginasList.length ? 'block' : 'none';
+}
+
+// ── INIT: cargar lista de carpetas (rápido) ───────────────────────────────
+async function initApp() {
+  showOv('Conectando con Drive...', 'Cargando lista de proveedores');
+  try {
+    const rootItems = await driveList(ROOT_ID);
+    const rootFolders = rootItems.filter(f=>f.mimeType==='application/vnd.google-apps.folder');
+    if (!rootFolders.length) throw new Error('No se encontraron carpetas. Verificá que la carpeta principal esté compartida como pública.');
+
+    providerList = [];
+
+    for (const f of rootFolders) {
+      if (f.name.trim().toUpperCase()==='BATERIAS') {
+        // Expandir subcarpetas de Baterías
+        try {
+          const subs = await driveList(f.id);
+          for (const s of subs.filter(x=>x.mimeType==='application/vnd.google-apps.folder')) {
+                    providerList.push({ id:s.id, folderName:s.name, provName:parseProvName(s.name), margin:parseMargin(s.name), modifiedTime:s.modifiedTime, colHint:parsePreferredCol(s.name) });
+          }
+        } catch(e) { console.warn('BATERIAS:', e); }
+      } else {
+        providerList.push({ id:f.id, folderName:f.name, provName:parseProvName(f.name), margin:parseMargin(f.name), modifiedTime:f.modifiedTime, colHint:parsePreferredCol(f.name) });
+      }
+    }
+
+    providerList.sort((a,b)=>a.provName.localeCompare(b.provName));
+    // Cargar páginas web en paralelo (no bloquea la carga principal)
+    loadPaginas().catch(e=>console.warn('Paginas:', e));
+    hideOv();
+    renderProvGrid();
+    showScreen('select-screen');
+    document.getElementById('hcount').textContent = providerList.length + ' proveedores';
+  } catch(e) {
+    hideOv();
+    alert('❌ Error:\n\n'+e.message);
+  }
+}
+
+// ── GRILLA DE PROVEEDORES ─────────────────────────────────────────────────
+function renderProvGrid(filter='') {
+  const f = norm(filter);
+  const list = providerList.filter(p => !f || norm(p.provName).includes(f) || norm(p.folderName).includes(f));
+  const grid = document.getElementById('prov-grid');
+  grid.innerHTML = list.map(p => {
+    const cached = provCache[p.provName];
+    const countHtml = cached ? `<div class="prov-count">✓ ${cached.length.toLocaleString('es-AR')} productos</div>` : '';
+    const cls = cached ? ' loaded' : '';
+    return `<div class="prov-card${cls}" onclick="loadProvider('${p.provName.replace(/'/g,"\\'")}')">
+      <div class="prov-name">${esc(p.provName)}</div>
+      <div class="prov-meta">${esc(p.margin.label)}</div>
+      <div class="prov-meta" style="${(()=>{const d=p.modifiedTime?(Date.now()-new Date(p.modifiedTime).getTime())/(86400000):0;return d>60?'color:#e05a00':'color:#bbb';})()};margin-top:2px">📅 ${p.fileDate||fmtDate(p.modifiedTime)}${p.modifiedTime&&(Date.now()-new Date(p.modifiedTime).getTime())/86400000>60?' ⚠':''}</div>
+      ${countHtml}
+    </div>`
+  }).join('');
+  if (!list.length) grid.innerHTML = '<div style="color:#aaa;font-size:13px;padding:20px 0">Sin resultados</div>';
+}
+
+function filterProvCards() {
+  const val = document.getElementById('sel-search').value;
+  renderProvGrid(val);
+  renderPaginas(val);
+}
+
+// ── CARGAR PROVEEDOR (bajo demanda) ───────────────────────────────────────
+async function loadProvider(provName) {
+  // Si ya está en caché, ir directo
+  if (provCache[provName]) {
+    openProvider(provName);
+    return;
+  }
+
+  const prov = providerList.find(p=>p.provName===provName);
+  if (!prov) return;
+
+  showOv(`Cargando ${provName}...`, 'Descargando archivos de precios');
+  const products = [];
+  const errors   = [];
+  const infos    = [];
+
+  try {
+    let files = [];
+    try { files = await driveList(prov.id); }
+    catch(e) { throw new Error(`No se pudo acceder a la carpeta. ¿Está compartida? (${e.message})`); }
+
+    // Actualizar fecha del proveedor con el archivo más reciente
+    const allDates = files.map(f=>f.modifiedTime).filter(Boolean).sort().reverse();
+    if (allDates.length) prov.fileDate = fmtDate(allDates[0]);
+
+    const xlsFiles  = files.filter(f=>XLSX_MIME.includes(f.mimeType));
+    const pdfFiles  = files.filter(f=>f.mimeType===PDF_MIME);
+    // Accesos directos (shortcuts) a Google Sheets o archivos externos
+    const shortcuts = files.filter(f=>f.mimeType==='application/vnd.google-apps.shortcut');
+    // Archivos .url o links (gdoc con URL externa)
+    const linkFiles = files.filter(f=>f.mimeType==='application/vnd.google-apps.document' && f.name.match(/\.(url|link)$/i));
+    const pdfDownloads = []; // PDFs que no se pudieron parsear → ofrecer descarga
+
+    const fileRefs = []; // todos los archivos para descarga
+    for (let fi=0; fi<xlsFiles.length; fi++) {
+      const file = xlsFiles[fi];
+      if (fi > 0) await sleep(200); // pausa entre archivos del mismo proveedor
+      fileRefs.push({ name:file.name, id:file.id, mimeType:file.mimeType, viewLink:file.webViewLink });
+      try {
+        document.getElementById('ov-det').textContent = file.name;
+        const buf   = await dlFile(file.id, file.mimeType);
+        const prods = parseExcel(buf, provName, prov.margin, file.name, prov.colHint||'');
+        products.push(...prods);
+      } catch(e) { errors.push(`${file.name}: ${e.message}`); }
+    }
+
+    // Resolver shortcuts → si apuntan a un xlsx/gsheet, leerlos
+    for (const sc of shortcuts) {
+      fileRefs.push({ name:sc.name, id:sc.id, mimeType:'shortcut', viewLink:sc.webViewLink });
+      try {
+        document.getElementById('ov-det').textContent = sc.name + ' (acceso directo)';
+        const targetId   = sc.shortcutDetails && sc.shortcutDetails.targetId;
+        const targetMime = sc.shortcutDetails && sc.shortcutDetails.targetMimeType;
+        if (!targetId) continue;
+        if (XLSX_MIME.includes(targetMime)) {
+          const buf   = await dlFile(targetId, targetMime);
+          const prods = parseExcel(buf, provName, prov.margin, sc.name, prov.colHint||'');
+          products.push(...prods);
+        }
+      } catch(e) { errors.push(`${sc.name} (acceso directo): ${e.message}`); }
+    }
+
+    for (const file of pdfFiles) {
+      fileRefs.push({ name:file.name, id:file.id, mimeType:file.mimeType, viewLink:file.webViewLink });
+      try {
+        document.getElementById('ov-det').textContent = file.name + ' (PDF)';
+        const lib   = await loadPdfJs();
+        const buf   = await dlFile(file.id, file.mimeType);
+        const prods = await parsePdf(buf, provName, prov.margin, file.name);
+        if (prods.length>0) {
+          products.push(...prods);
+        } else {
+          pdfDownloads.push({ name: file.name, id: file.id, viewLink: file.webViewLink });
+        }
+      } catch(e) {
+        pdfDownloads.push({ name: file.name, id: file.id, viewLink: file.webViewLink });
+      }
+    }
+
+    // Imágenes JPG/PNG → OCR con Claude Vision API
+    const imgMimes = ['image/jpeg','image/jpg','image/png','image/webp'];
+    const imgFiles  = files.filter(f=>imgMimes.includes((f.mimeType||'').toLowerCase()));
+    for (const file of imgFiles) {
+      fileRefs.push({ name:file.name, id:file.id, mimeType:file.mimeType, viewLink:file.webViewLink });
+      try {
+        document.getElementById('ov-det').textContent = file.name + ' (imagen)';
+        const buf      = await dlFile(file.id, file.mimeType);
+        const prods    = await parseImageOCR(buf, file.mimeType, provName, prov.margin, file.name);
+        if (prods.length>0) products.push(...prods);
+        else infos.push(`${file.name}: imagen procesada sin tabla de precios detectada`);
+      } catch(e) { errors.push(`${file.name} (imagen): ${e.message}`); }
+    }
+
+    provCache[provName]          = products;
+    provCache[provName+'__pdfs']  = pdfDownloads;
+    provCache[provName+'__files'] = fileRefs;
+    hideOv();
+    renderProvGrid(document.getElementById('sel-search').value);
+    openProvider(provName, errors, infos);
+  } catch(e) {
+    hideOv();
+    alert('❌ Error cargando '+provName+':\n\n'+e.message);
+  }
+}
+
+function openProvider(provName, errors=[], infos=[]) {
+  const prov = providerList.find(p=>p.provName===provName);
+  currentProv     = prov;
+  currentProducts = provCache[provName] || [];
+  activeSheet     = 'Todas';
+
+  document.getElementById('app-prov-name').textContent = provName;
+  const dateStr  = prov.fileDate || fmtDate(prov.modifiedTime);
+  const dateAge  = prov.modifiedTime ? (Date.now()-new Date(prov.modifiedTime).getTime())/(1000*60*60*24) : 0;
+  const dateColor= dateAge > 60 ? 'color:#e05a00;font-weight:500' : 'color:#888';
+  document.getElementById('app-prov-meta').innerHTML = `<span style="${dateColor}">${prov.margin.label} · ${currentProducts.length.toLocaleString('es-AR')} productos · 📅 ${dateStr}${dateAge>60?' ⚠':''}</span>`;
+  document.getElementById('st-total').textContent      = currentProducts.length.toLocaleString('es-AR');
+  document.getElementById('st-cond').textContent       = prov.margin.label;
+  document.getElementById('s-code').value  = '';
+  document.getElementById('s-desc').value  = '';
+  document.getElementById('s-sheet').value = '';
+
+  // Armar sheet tabs
+  const sheets = ['Todas', ...new Set(currentProducts.map(p=>p.linea).filter(v=>v&&v!=='Todas'))];
+  document.getElementById('sheet-tabs').innerHTML = sheets.map(s=>
+    `<button class="stab${s==='Todas'?' active':''}" onclick="setSheet('${s.replace(/'/g,"\\'")}',this)">${esc(s)}</button>`
+  ).join('');
+
+  // Mensajes
+  let msgHtml = '';
+  if (infos.length) msgHtml += `<div class="info-msg">📄 ${infos.map(e=>`• ${e}`).join('<br>')}</div>`;
+  if (errors.length) msgHtml += `<div class="err-msg">⚠ ${errors.map(e=>`• ${e}`).join('<br>')}</div>`;
+  // PDFs sin datos estructurados → ofrecer descarga directa
+  const pdfs = provCache[provName+'__pdfs'] || [];
+  if (pdfs.length) {
+    const links = pdfs.map(p => {
+      const href = p.viewLink || `https://drive.google.com/file/d/${p.id}/view`;
+      return `• <a href="${href}" target="_blank" style="color:#1565c0">${p.name}</a>`;
+    }).join('<br>');
+    msgHtml += `<div class="info-msg">📄 Estos PDF no pudieron leerse automáticamente — abrí el original:<br>${links}</div>`;
+  }
+  // Archivos originales para descarga / visualización
+  const fileRefs2 = provCache[provName+'__files'] || [];
+  if (fileRefs2.length) {
+    const dlLinks = fileRefs2.map(f => {
+      const isPdf = f.mimeType===PDF_MIME;
+      const isImg = f.mimeType && f.mimeType.startsWith('image');
+      const isXls = XLSX_MIME.includes(f.mimeType) || f.mimeType==='shortcut';
+      const icon  = isPdf ? '📄' : isImg ? '🖼' : '📊';
+      const href  = f.viewLink || `https://drive.google.com/file/d/${f.id}/view`;
+      const label = isXls ? `${icon} Ver en Drive (con imágenes)` : `${icon} ${esc(f.name)}`;
+      return `<a href="${href}" target="_blank"
+        style="display:inline-block;background:#fff;border:1px solid #dde;border-radius:5px;
+               padding:5px 11px;color:#1565c0;margin:3px;font-size:11px;text-decoration:none"
+        title="${esc(f.name)}">${label}</a>`;
+    }).join('');
+    msgHtml += `<div style="background:#f8f8f6;border:1px solid #e8e8e8;border-radius:6px;padding:10px 13px;margin-bottom:10px">
+      <div style="font-size:10px;color:#aaa;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px">📁 Archivos originales</div>
+      ${dlLinks}
+      <div style="font-size:10px;color:#bbb;margin-top:6px">
+        💡 Los archivos Excel con imágenes (como Wolse) se ven mejor abriendo el original en Drive
+      </div>
+    </div>`;
+  }
+  document.getElementById('msg-box').innerHTML = msgHtml;
+
+  showScreen('app-screen');
+  document.getElementById('hcount').textContent = provName;
+  render();
+}
+
+function reloadCurrentProv() {
+  if (!currentProv) return;
+  delete provCache[currentProv.provName];
+  loadProvider(currentProv.provName);
+}
+
+function setSheet(s, btn) {
+  activeSheet = s;
+  document.querySelectorAll('.stab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('s-sheet').value = s==='Todas' ? '' : s;
+  render();
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function highlight(text, words) {
+  if (!words.length) return esc(text);
+  const n=norm(text);
+  const escaped=words.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  const rx=new RegExp(`(${escaped.join('|')})`,'gi');
+  let result='',last=0,m;
+  while((m=rx.exec(n))!==null){
+    result+=esc(text.slice(last,m.index));
+    result+=`<mark>${esc(text.slice(m.index,m.index+m[0].length))}</mark>`;
+    last=m.index+m[0].length;
+  }
+  return result+esc(text.slice(last));
+}
+
+function fmtP(v){
+  if(!v||v<=0) return '<span style="color:#ccc">—</span>';
+  return '$'+Math.round(v).toLocaleString('es-AR');
+}
+
+function render() {
+  const sc = norm(document.getElementById('s-code').value);
+  const sd = norm(document.getElementById('s-desc').value);
+  const ss = norm(document.getElementById('s-sheet').value);
+  const scW = sc.split(/\s+/).filter(Boolean);
+  const sdW = sd.split(/\s+/).filter(Boolean);
+  const ssW = ss.split(/\s+/).filter(Boolean);
+  const scF = normFlex(sc);
+  const sdWF = sdW.map(w=>normFlex(w));
+
+  const filtered = currentProducts.filter(p => {
+    const nc=norm(p.code), nd=norm(p.desc), nat=norm(p.allText||''), nl=norm(p.linea||'');
+    const ncF=normFlex(p.code), natF=normFlex(p.allText||''), ndF=normFlex(p.desc);
+
+    // Código: flex completo
+    const okC = !scF || ncF.includes(scF) || natF.includes(scF);
+    // Descripción: cada palabra flex individualmente
+    const okD = sdWF.length===0 || sdWF.every(wf =>
+      ndF.includes(wf) || natF.includes(wf) || ncF.includes(wf) ||
+      nd.includes(wf)  || nat.includes(wf)  || nc.includes(wf)
+    );
+    // Hoja/sheet: si hay tab activo usarlo; si hay texto en campo de hoja usarlo como filtro extra
+    let okS;
+    if (activeSheet !== 'Todas') {
+      okS = nl === norm(activeSheet);
+    } else if (ssW.length > 0) {
+      okS = ssW.every(w => nl.includes(w) || nat.includes(w));
+    } else {
+      okS = true;
+    }
+
+    return okC && okD && okS;
+  });
+
+  document.getElementById('st-res').textContent = filtered.length.toLocaleString('es-AR');
+
+  const tbody=document.getElementById('tbody'), empty=document.getElementById('empty');
+  if (!filtered.length) { tbody.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+
+  const allW=[...scW,...sdW];
+  const MAX=600, shown=filtered.slice(0,MAX);
+
+  tbody.innerHTML = shown.map(p=>{
+    const cH=highlight(p.code,scW.length?scW:allW);
+    const dH=highlight(p.desc,sdW.length?sdW:allW);
+    return `<tr>
+      <td class="tcode">${cH}</td>
+      <td class="tdesc">${dH}</td>
+      <td class="ttag"><span class="sheet-badge">${esc(p.linea)}</span></td>
+      <td class="tbase r">${fmtP(p.lista)}</td>
+      <td class="tprice r">${fmtP(p.venta)}</td>
+    </tr>`;
+  }).join('');
+
+  if (filtered.length>MAX)
+    tbody.innerHTML+=`<tr><td colspan="5" style="text-align:center;padding:12px;color:#aaa;font-size:12px">
+      Mostrando ${MAX} de ${filtered.length.toLocaleString('es-AR')} — refiná la búsqueda para ver más.</td></tr>`;
+}
+</script>
+</body>
+</html>
